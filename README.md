@@ -1,94 +1,126 @@
-# telegram-notify
+# Eleza
 
-A small Telegram notifier for .NET, and a CLI that any language can call. It sends a message to a chat, splits long
-text, retries transient failures, and reports failures with a kind you can act on. It does not read updates, run a
-webhook, or keep a background loop.
+Eleza is a standalone Telegram layer for any application: a **.NET library** and a **CLI**. It sends messages,
+creates and pairs **your own bot**, asks questions with inline buttons, and serves a small status menu — with no
+Telegram SDK dependency and no shared bot.
 
-- **Library:** `TelegramNotify` — one `TelegramNotifier`, one `TelegramOptions`, no SDK dependency.
-- **CLI:** `telegram-notify` — `send` and `check`, JSON output, exit codes, stdin support.
-- **Works from:** C#, F#, PowerShell, Bash, Rust, Python, Go, anything that can start a process.
+- **Library:** `Eleza` (`Eleza.Library`, namespace `Eleza`).
+- **CLI:** `eleza` — use it from Rust, Python, Go, shell, CI or a systemd unit.
+- **Bot:** each person (or team) creates their own with BotFather; `eleza setup` pairs it.
 
-## Why this exists
+## Why Eleza
 
-It was extracted from the Telegram channel used by DevTeam, keeping the parts that matter for a notification:
-a tiny `ITelegramApi` seam, clear failure kinds (`InvalidToken`, `ChatNotFound`, `Forbidden`, `BadRequest`,
-`RateLimited`, `Network`, `Server`), rate-limit waits, retry with backoff, and message splitting. Everything that was
-specific to DevTeam's decision cards, chats and settings was left behind.
+It was extracted from the Telegram layer used by DevTeam, keeping the parts that matter and dropping the rest:
+
+- a tiny `ITelegramApi` seam, so tests never call Telegram;
+- failure kinds you can act on (`InvalidToken`, `ChatNotFound`, `Forbidden`, `BadRequest`, `RateLimited`,
+  `Network`, `Server`);
+- retries with backoff and Telegram's `retry_after`;
+- message splitting that never cuts a surrogate pair;
+- a guided **own-bot** setup and a private per-user config;
+- inline buttons for questions and status, plus a long-poll reader.
+
+It does **not** include DevTeam's project/branch/approval domain types. Eleza is a transport; the host owns the
+questions and the status endpoints.
+
+## Features
+
+| Feature | Where |
+|---|---|
+| Send a message, split long text, retry transient failures | library + `eleza send` |
+| Create and pair your own bot, discover the chat | `eleza setup`, `TelegramSetup` |
+| Private per-user config, masked token, `forget` | `eleza config` / `eleza forget`, `TelegramConfigStore` |
+| Ask a question with one button per option, or free text | `eleza ask` |
+| Status menu with quick buttons that fetch URLs | `eleza serve` |
+| Validate a token without sending | `eleza check` |
+| Use from Rust/Python/Go/shell | the CLI and its JSON/exit codes |
 
 ## Build and test
 
 ```bash
-dotnet build TelegramNotify.slnx -c Release
-dotnet test  TelegramNotify.slnx -c Release
+dotnet build Eleza.slnx -c Release
+dotnet test  Eleza.slnx -c Release
 ```
 
 Publish the CLI as one self-contained file:
 
 ```bash
-dotnet publish src/TelegramNotify.Cli -c Release -r linux-x64 --self-contained true \
+dotnet publish src/Eleza.Cli -c Release -r linux-x64 --self-contained true \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish/linux-x64
 # or win-x64, osx-arm64, osx-x64
 ```
 
-## Quick start
+## Create your own bot
 
-1. Create a bot with [@BotFather](https://t.me/BotFather), then start a chat with it.
-2. Put the token and chat id in the environment:
-
-   ```bash
-   export TELEGRAM_BOT_TOKEN="123456:ABC..."
-   export TELEGRAM_CHAT_ID="123456789"
-   ```
-
-3. Check the token without sending anything:
+1. In Telegram, open [@BotFather](https://t.me/BotFather).
+2. Send `/newbot`, choose a name and a username.
+3. Copy the token (it looks like `123456:ABC...`).
+4. Run:
 
    ```bash
-   telegram-notify check
-   # Connected to @my_bot (id 123456789).
+   eleza setup
    ```
 
-4. Send:
+   Paste the token when asked (it is hidden). Then send any message to your new bot. Eleza reads that first
+   message, discovers the chat, saves it privately, and replies with a confirmation.
 
-   ```bash
-   telegram-notify send --text "Deploy finished"
-   echo "Build failed" | telegram-notify send --stdin
-   ```
+The token never comes from a shared bot and is never printed. It is stored in:
+
+- Windows: `%APPDATA%\eleza\config.json`
+- Linux/macOS: `~/.config/eleza/config.json`
+
+The file is restricted to your user. `eleza config` shows the bot and a masked token. `eleza forget` removes it.
+
+For scripts, skip the prompt:
+
+```bash
+eleza setup --token "$TELEGRAM_BOT_TOKEN" --chat "$TELEGRAM_CHAT_ID" --no-test
+```
 
 ## CLI at a glance
 
 ```text
-telegram-notify send  (--text <text> | --stdin) [options]
-telegram-notify check [options]
+eleza setup [--token <token>] [--chat <id>] [--no-test] [--wait <seconds>]
+eleza send  (--text <text> | --stdin) [options]
+eleza ask   (--text <question> | --stdin) --option <label> [--option <label> ...] [--free-text]
+eleza serve --button "Label=URL" [--button ...] [--text "<menu title>"]
+eleza check [options]
+eleza config
+eleza forget
 ```
 
-| Option | Meaning |
-|---|---|
-| `--text <text>` | The message. |
-| `--stdin` | Read the message from standard input (wins over `--text`). |
-| `--chat <id>` | Chat id. Default `TELEGRAM_CHAT_ID`. |
-| `--token <token>` | Bot token. Default `TELEGRAM_BOT_TOKEN`. Prefer the env var. |
-| `--parse-mode <mode>` | `HTML`, `MarkdownV2` or `Markdown`. Default plain text. |
-| `--silent` | Deliver without a notification sound. |
-| `--no-split` | Refuse more than 4000 characters instead of splitting. |
-| `--json` | Print a machine-readable result on stdout. |
-| `--dry-run` | Show what would be sent; never calls Telegram. |
-| `--base-url <url>` | Bot API base. Default `https://api.telegram.org`. |
-| `--timeout <seconds>` | Per-request timeout. Default 15. |
-| `--max-attempts <n>` | Total attempts for transient failures (1–10). Default 4. |
+Examples:
 
-Exit codes: `0` sent, `2` usage, `3` configuration, `4` Telegram refused, `5` Telegram unreachable.
+```bash
+eleza send --text "Deploy finished"
+echo "Build failed" | eleza send --stdin
 
-Machine-readable output:
+# ask a question; get the answer on stdout as JSON
+eleza ask --text "Deploy now?" --option "Yes" --option "No" --json
+
+# a question that also accepts a typed answer
+eleza ask --text "Anything to add?" --free-text --wait 300
+
+# a status menu; each button fetches a URL
+eleza serve --text "ShipRight status" \
+  --button "Health=http://127.0.0.1:5300/api/health" \
+  --button "Projects=http://127.0.0.1:5300/api/projects" \
+  --button "Builds=http://127.0.0.1:5300/api/builds"
+```
+
+`ask` prints, for example:
 
 ```json
-{"ok":true,"chatId":123456789,"parts":1,"messageIds":[42]}
-{"ok":false,"error":{"kind":"RateLimited","message":"Telegram asked us to slow down. Try again shortly.","retryAfterSeconds":9}}
+{"ok":true,"answer":{"kind":"option","index":0,"label":"Yes"}}
+{"ok":true,"answer":{"kind":"text","text":"ship it after lunch"}}
 ```
 
-## Library at a glance
+Exit codes: `0` success, `2` usage, `3` configuration, `4` Telegram refused / no answer, `5` unreachable.
+
+## Library
 
 ```csharp
-using TelegramNotify;
+using Eleza;
 
 var notifier = new TelegramNotifier(new TelegramOptions
 {
@@ -101,14 +133,22 @@ var result = await notifier.SendAsync("<b>Deploy finished</b>");
 Console.WriteLine($"{result.Parts} message(s): {string.Join(", ", result.MessageIds)}");
 ```
 
-See [docs/library.md](docs/library.md) for options, errors, retries and testing.
+Pairing:
 
-## From Rust, Python, Go or anything else
+```csharp
+var setup = new TelegramSetup();
+var bot = await setup.ValidateAsync(token);
+var config = await setup.PairAsync(token, Console.WriteLine);
+```
 
-Spawn the CLI, write the text to stdin, read JSON from stdout:
+See [docs/library.md](docs/library.md).
+
+## From another language
+
+Spawn the CLI and read JSON:
 
 ```rust
-let mut child = Command::new("telegram-notify")
+let mut child = Command::new("eleza")
     .args(["send", "--json", "--stdin"])
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
@@ -118,32 +158,33 @@ let output = child.wait_with_output()?;
 let result: serde_json::Value = serde_json::from_slice(&output.stdout)?;
 ```
 
-The full example is in [examples/rust](examples/rust).
+Full examples: [examples/rust](examples/rust), [examples/shell](examples/shell).
 
 ## Security
 
-- The token is a secret. Prefer `TELEGRAM_BOT_TOKEN` over `--token`, which can appear in a process list or shell
-  history.
-- The library and CLI never print the token, including in errors. The request URL contains it, so those URLs are
-  never included in an exception.
+- Prefer `TELEGRAM_BOT_TOKEN` or `eleza setup` over `--token`; arguments are visible in process lists.
+- Eleza never prints the token, including on errors.
 - Telegram bots are not end-to-end encrypted. Do not send secrets, credentials, source code or personal data.
-- Use a bot of its own for each application, and revoke a leaked token with `/revoke` in BotFather.
+- Use one bot per application; revoke a leaked token with `/revoke` in BotFather.
 
 ## Pitfalls
 
-Read [docs/pitfalls.md](docs/pitfalls.md) before wiring this into production. The big ones:
+Read [docs/pitfalls.md](docs/pitfalls.md). The big ones:
 
-- The bot must be started in the chat first, or Telegram returns `ChatNotFound`.
-- A chat id is a number; groups and channels are negative (`-100…`).
-- One bot can have only one update reader. This CLI never reads updates, so it does not conflict with one.
-- 4096 characters is the hard limit; splitting can break HTML/Markdown markup.
+- The bot must be started in the chat, or Telegram returns `ChatNotFound`.
+- A chat id is a number; groups/channels are negative (`-100…`).
+- One bot can have only one update reader; do not run two `eleza serve` processes on the same bot.
+- `ask` and `serve` read updates, so a webhook must be removed (`setup` does that; `serve` also does).
+- 4096 characters is the hard limit; splitting can break HTML/Markdown.
 - A retry after a timeout can deliver the same message twice.
+- `serve` buttons carry a URL; do not point them at an endpoint that changes state.
 
 ## Documentation
 
 - [docs/index.md](docs/index.md) — reading order.
-- [docs/cli.md](docs/cli.md) — every flag, env var, JSON shape and example.
-- [docs/library.md](docs/library.md) — the .NET API and testing.
-- [docs/pitfalls.md](docs/pitfalls.md) — the things that bite.
-- [docs/integrating.md](docs/integrating.md) — non-.NET hosts and process rules.
-- [examples/rust](examples/rust) — a persistent Rust caller.
+- [docs/setup.md](docs/setup.md) — create and pair your own bot.
+- [docs/cli.md](docs/cli.md) — every command, flag, JSON shape and exit code.
+- [docs/interactive.md](docs/interactive.md) — questions, buttons and the status menu.
+- [docs/library.md](docs/library.md) — the .NET API.
+- [docs/integrating.md](docs/integrating.md) — Rust/Python/Go/shell and process rules.
+- [docs/pitfalls.md](docs/pitfalls.md) — what bites.

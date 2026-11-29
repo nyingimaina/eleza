@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using TelegramNotify;
+using Eleza;
 using Xunit;
 
-namespace TelegramNotify.Tests;
+namespace Eleza.Tests;
 
 public class TelegramHttpApiTests
 {
@@ -35,7 +35,7 @@ public class TelegramHttpApiTests
     {
         var (api, handler) = Create(_ => Json("""{"ok":true,"result":{"message_id":42}}"""));
 
-        var id = await api.SendMessageAsync(42, "hello", null, false, default);
+        var id = await api.SendMessageAsync(42, "hello", null, false, buttons: null, ct: default);
 
         Assert.Equal(42, id);
         var body = JsonDocument.Parse(handler.Body!);
@@ -50,7 +50,7 @@ public class TelegramHttpApiTests
     {
         var (api, handler) = Create(_ => Json("""{"ok":true,"result":{"message_id":1}}"""));
 
-        await api.SendMessageAsync(42, "<b>hi</b>", "HTML", true, default);
+        await api.SendMessageAsync(42, "<b>hi</b>", "HTML", true, buttons: null, ct: default);
 
         var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal("HTML", body.RootElement.GetProperty("parse_mode").GetString());
@@ -75,7 +75,7 @@ public class TelegramHttpApiTests
             """{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":9}}""",
             HttpStatusCode.TooManyRequests));
 
-        var error = await Assert.ThrowsAsync<TelegramException>(() => api.SendMessageAsync(42, "hi", null, false, default));
+        var error = await Assert.ThrowsAsync<TelegramException>(() => api.SendMessageAsync(42, "hi", null, false, buttons: null, ct: default));
 
         Assert.Equal(TelegramFailure.RateLimited, error.Kind);
         Assert.Equal(TimeSpan.FromSeconds(9), error.RetryAfter);
@@ -88,7 +88,7 @@ public class TelegramHttpApiTests
             """{"ok":false,"description":"Bad Request: chat not found"}""",
             HttpStatusCode.BadRequest));
 
-        var error = await Assert.ThrowsAsync<TelegramException>(() => api.SendMessageAsync(42, "hi", null, false, default));
+        var error = await Assert.ThrowsAsync<TelegramException>(() => api.SendMessageAsync(42, "hi", null, false, buttons: null, ct: default));
 
         Assert.Equal(TelegramFailure.ChatNotFound, error.Kind);
     }
@@ -113,6 +113,48 @@ public class TelegramHttpApiTests
 
         Assert.Equal(7, bot.Id);
         Assert.Equal("test_bot", bot.Username);
+    }
+
+    [Fact]
+    public async Task ReadsACallback()
+    {
+        var (api, _) = Create(_ => Json(
+            """{"ok":true,"result":[{"update_id":3,"callback_query":{"id":"cb","from":{"id":42},"data":"q:0","message":{"message_id":5,"chat":{"id":42}}}}]}"""));
+
+        var updates = await api.GetUpdatesAsync(null, 5, default);
+
+        Assert.Single(updates);
+        Assert.Equal("q:0", updates[0].Callback!.Data);
+        Assert.Equal(5, updates[0].Callback!.MessageId);
+    }
+
+    [Fact]
+    public async Task EditsAMessageAndAnswersACallback()
+    {
+        var (api, handler) = Create(_ => Json("""{"ok":true,"result":{}}"""));
+
+        await api.EditMessageAsync(42, 5, "changed", new[] { new[] { new TelegramButton("Back", "m") } }, default);
+        Assert.Contains("editMessageText", handler.Uri!.ToString());
+        Assert.Contains("\"message_id\":5", handler.Body);
+        Assert.Contains("Back", handler.Body);
+
+        await api.AnswerCallbackAsync("cb", "done", true, default);
+        Assert.Contains("answerCallbackQuery", handler.Uri!.ToString());
+        Assert.Contains("\"show_alert\":true", handler.Body);
+    }
+
+    [Fact]
+    public async Task ReadsUpdates()
+    {
+        var (api, _) = Create(_ => Json(
+            """{"ok":true,"result":[{"update_id":9,"message":{"message_id":3,"chat":{"id":42},"from":{"id":42},"text":"hi"}}]}"""));
+
+        var updates = await api.GetUpdatesAsync(null, 5, default);
+
+        Assert.Single(updates);
+        Assert.Equal(9, updates[0].UpdateId);
+        Assert.Equal(42, updates[0].Message!.ChatId);
+        Assert.Equal("hi", updates[0].Message.Text);
     }
 
     [Fact]

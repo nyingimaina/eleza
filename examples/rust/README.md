@@ -1,18 +1,18 @@
 # Rust example
 
-A minimal caller that spawns `telegram-notify`, writes the message to stdin, and parses the JSON result.
+A minimal caller that spawns `eleza`, writes the message to stdin, and parses the JSON result.
 
 ## Build the CLI first
 
 ```bash
-dotnet publish src/TelegramNotify.Cli -c Release -r linux-x64 --self-contained true \
+dotnet publish src/Eleza.Cli -c Release -r linux-x64 --self-contained true \
   -p:PublishSingleFile=true -o publish/linux-x64
 ```
 
-Then either put `publish/linux-x64/telegram-notify` on `PATH`, or point the example at it:
+Then either put `publish/linux-x64/eleza` on `PATH`, or point the example at it:
 
 ```bash
-export TELEGRAM_NOTIFY_BIN="$PWD/publish/linux-x64/telegram-notify"
+export ELEZA_BIN="$PWD/publish/linux-x64/eleza"
 ```
 
 ## Run

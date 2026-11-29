@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let text = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
     let text = if text.trim().is_empty() {
-        "Hello from telegram-notify (Rust)".to_string()
+        "Hello from eleza (Rust)".to_string()
     } else {
         text
     };
@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Spawn the CLI, hand it the text on stdin, and read the one JSON object it prints.
 fn send(text: &str) -> Result<Value, Box<dyn std::error::Error>> {
-    let binary = std::env::var("TELEGRAM_NOTIFY_BIN").unwrap_or_else(|_| "telegram-notify".to_string());
+    let binary = std::env::var("ELEZA_BIN").unwrap_or_else(|_| "eleza".to_string());
 
     let mut child = Command::new(binary)
         .args(["send", "--json", "--stdin"])
@@ -43,7 +43,7 @@ fn send(text: &str) -> Result<Value, Box<dyn std::error::Error>> {
 
     if !output.status.success() {
         return Err(format!(
-            "telegram-notify failed ({}): {} / {}",
+            "eleza failed ({}): {} / {}",
             output.status,
             result,
             String::from_utf8_lossy(&output.stderr)

@@ -1,12 +1,26 @@
 # Changelog
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- **Renamed to Eleza**: library `Eleza` (`Eleza.Library`), CLI `eleza`.
+- `eleza setup`: create and pair your own bot (validate token, remove webhook, discover the chat, confirm).
+- `TelegramSetup` and `TelegramConfigStore`: a private per-user config, masked token, `forget`.
+- `eleza ask`: a question with one inline button per option, optional free text, JSON answer, timeout.
+- `eleza serve`: a status menu whose buttons fetch URLs, with a Back button and `/status`.
+- Inline buttons, message edits and callback answers in the API seam.
+- `eleza config` and `eleza forget`.
+- Configuration precedence: option, environment, saved bot.
+- 57 tests; expanded docs (setup, CLI, interactive, library, pitfalls, integrating).
+
 ## [0.1.0] - 2026-11-28
 
 ### Added
 
-- `TelegramNotify` library: `TelegramNotifier`, `TelegramOptions`, `MessageSplitter`, `TelegramHttpApi`, the
+- `Eleza` library: `TelegramNotifier`, `TelegramOptions`, `MessageSplitter`, `TelegramHttpApi`, the
   `ITelegramApi` seam, `TelegramException` with failure kinds, retry with backoff and rate-limit waits.
-- `telegram-notify` CLI: `send` and `check`, stdin, `--json`, `--dry-run`, parse modes, silent delivery, exit codes.
+- `eleza` CLI: `send` and `check`, stdin, `--json`, `--dry-run`, parse modes, silent delivery, exit codes.
 - 37 tests covering splitting, retries, error mapping, request shape and option parsing.
 - Documentation: README, CLI reference, library reference, integration guide, pitfalls.
 - Rust and shell examples.

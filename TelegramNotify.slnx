@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="src/TelegramNotify/TelegramNotify.csproj" />
-  <Project Path="src/TelegramNotify.Cli/TelegramNotify.Cli.csproj" />
-  <Project Path="tests/TelegramNotify.Tests/TelegramNotify.Tests.csproj" />
-</Solution>

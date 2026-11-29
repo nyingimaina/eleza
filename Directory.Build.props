@@ -4,10 +4,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Jattac</Authors>
     <Company>Jattac</Company>
-    <Product>telegram-notify</Product>
+    <Product>eleza</Product>
     <Description>A small, dependency-free Telegram notification library and CLI.</Description>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>

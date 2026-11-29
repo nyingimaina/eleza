@@ -1,16 +1,31 @@
-# Documentation
+# Eleza documentation
 
-Read in this order:
+Eleza is a standalone Telegram layer: a .NET library and an `eleza` CLI. It sends messages, pairs a bot you create,
+asks questions with buttons, and serves a status menu. It owns transport, retries, splitting, pairing and a private
+config; the host owns prompts, decisions and status endpoints.
+
+## Reading order
 
 1. [README](../README.md) — what it is and the quick start.
-2. [CLI](cli.md) — the complete command reference, environment, JSON and exit codes.
-3. [Library](library.md) — the .NET API, retries, errors and testing.
-4. [Integrating](integrating.md) — Rust, Python, shell, and the process rules for any host.
-5. [Pitfalls](pitfalls.md) — the failures that are easy to cause and hard to see.
+2. [Setup](setup.md) — create and pair your own bot.
+3. [CLI](cli.md) — every command, flag, JSON shape and exit code.
+4. [Interactive](interactive.md) — questions, buttons and the status menu.
+5. [Library](library.md) — the .NET API, retries, errors and testing.
+6. [Integrating](integrating.md) — Rust, Python, Go, shell and process rules.
+7. [Pitfalls](pitfalls.md) — the failures that are easy to cause and hard to see.
 
-## The one-paragraph version
+## What Eleza does not do
 
-`telegram-notify` sends a message to one Telegram chat. It splits text Telegram would reject, retries failures that
-may pass (network, rate limit, server), and stops on failures that will not (bad token, wrong chat, forbidden,
-malformed message). It never reads updates, so it cannot steal messages from another reader of the same bot. The
-library is `TelegramNotify`; the CLI is `telegram-notify`; the CLI is the stable surface for non-.NET hosts.
+- It does not decide whether a deploy, a rollback or a security fix is allowed.
+- It does not host a shared bot; each person creates one.
+- It does not store the token encrypted; the config file is restricted to the user.
+- It does not retry a refused message (`InvalidToken`, `ChatNotFound`, `Forbidden`, `BadRequest`).
+- It does not guarantee exactly-once delivery.
+
+## Ground rules
+
+- No Telegram SDK in the library; the Bot API is plain `HttpClient`.
+- The token is never printed, logged or put in an exception.
+- One reader per bot; send-only callers never read.
+- Tests use a fake `ITelegramApi`; they never call Telegram.
+- Long messages are split; a surrogate pair is never cut.

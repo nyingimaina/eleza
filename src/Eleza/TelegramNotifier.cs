@@ -1,4 +1,4 @@
-namespace TelegramNotify;
+namespace Eleza;
 
 /// <summary>
 /// Everything the notifier needs. Only <see cref="BotToken"/> is required; the chat can be passed per message.
@@ -89,7 +89,7 @@ public sealed class TelegramNotifier
         {
             try
             {
-                return await _api.SendMessageAsync(chatId, text, parseMode, silent, ct);
+                return await _api.SendMessageAsync(chatId, text, parseMode, silent, buttons: null, ct);
             }
             catch (TelegramException ex) when (ex.IsTransient && attempt + 1 < _options.MaxAttempts)
             {

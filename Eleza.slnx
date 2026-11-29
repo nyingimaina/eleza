@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Eleza/Eleza.csproj" />
+  <Project Path="src/Eleza.Cli/Eleza.Cli.csproj" />
+  <Project Path="tests/Eleza.Tests/Eleza.Tests.csproj" />
+</Solution>

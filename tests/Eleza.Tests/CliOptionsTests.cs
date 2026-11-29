@@ -1,7 +1,7 @@
-using TelegramNotify.Cli;
+using Eleza.Cli;
 using Xunit;
 
-namespace TelegramNotify.Tests;
+namespace Eleza.Tests;
 
 public class CliOptionsTests
 {
@@ -77,6 +77,76 @@ public class CliOptionsTests
     public void BadChatIsAnError()
     {
         Assert.NotNull(CliOptions.Parse(["send", "--text", "x", "--chat", "abc"]).Error);
+    }
+
+    [Fact]
+    public void ParsesSetup()
+    {
+        var options = CliOptions.Parse(["setup", "--token", "123:abc", "--chat", "42", "--no-test", "--wait", "60"]);
+
+        Assert.Null(options.Error);
+        Assert.Equal("setup", options.Command);
+        Assert.Equal("123:abc", options.Token);
+        Assert.Equal(42, options.ChatId);
+        Assert.True(options.NoTest);
+        Assert.Equal(60, options.WaitSeconds);
+    }
+
+    [Fact]
+    public void SetupNeedsNoText()
+    {
+        Assert.Null(CliOptions.Parse(["setup"]).Error);
+    }
+
+    [Fact]
+    public void ParsesForgetAndConfig()
+    {
+        Assert.Equal("forget", CliOptions.Parse(["forget"]).Command);
+        Assert.Equal("config", CliOptions.Parse(["config"]).Command);
+        Assert.Null(CliOptions.Parse(["config", "--json"]).Error);
+    }
+
+    [Fact]
+    public void RejectsABadWait()
+    {
+        Assert.NotNull(CliOptions.Parse(["setup", "--wait", "5"]).Error);
+    }
+
+    [Fact]
+    public void ParsesAsk()
+    {
+        var options = CliOptions.Parse(["ask", "--text", "Deploy?", "--option", "Yes", "--option", "No", "--free-text"]);
+
+        Assert.Null(options.Error);
+        Assert.Equal("ask", options.Command);
+        Assert.Equal(2, options.Options.Count);
+        Assert.True(options.FreeText);
+    }
+
+    [Fact]
+    public void AskNeedsAChoice()
+    {
+        Assert.NotNull(CliOptions.Parse(["ask", "--text", "Deploy?"]).Error);
+    }
+
+    [Fact]
+    public void ParsesServe()
+    {
+        var options = CliOptions.Parse([
+            "serve",
+            "--button", "Health=http://127.0.0.1/api/health",
+            "--button", "Projects=http://127.0.0.1/api/projects",
+        ]);
+
+        Assert.Null(options.Error);
+        Assert.Equal("serve", options.Command);
+        Assert.Equal(2, options.Buttons.Count);
+    }
+
+    [Fact]
+    public void ServeNeedsAButton()
+    {
+        Assert.NotNull(CliOptions.Parse(["serve"]).Error);
     }
 
     [Fact]

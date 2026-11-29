@@ -9,7 +9,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\TelegramNotify\TelegramNotify.csproj" />
-    <ProjectReference Include="..\..\src\TelegramNotify.Cli\TelegramNotify.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Eleza\Eleza.csproj" />
+    <ProjectReference Include="..\..\src\Eleza.Cli\Eleza.Cli.csproj" />
   </ItemGroup>
 </Project>

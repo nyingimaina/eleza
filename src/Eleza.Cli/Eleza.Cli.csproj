@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>telegram-notify</AssemblyName>
-    <RootNamespace>TelegramNotify.Cli</RootNamespace>
+    <AssemblyName>eleza</AssemblyName>
+    <RootNamespace>Eleza.Cli</RootNamespace>
     <IsPackable>false</IsPackable>
     <PublishSingleFile>true</PublishSingleFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\TelegramNotify\TelegramNotify.csproj" />
+    <ProjectReference Include="..\Eleza\Eleza.csproj" />
   </ItemGroup>
 </Project>

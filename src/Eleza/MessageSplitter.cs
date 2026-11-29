@@ -1,4 +1,4 @@
-namespace TelegramNotify;
+namespace Eleza;
 
 /// <summary>
 /// Splits text into parts Telegram accepts. It prefers a newline, never splits a surrogate pair, and never returns an

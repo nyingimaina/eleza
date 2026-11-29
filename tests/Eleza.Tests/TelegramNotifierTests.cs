@@ -1,7 +1,7 @@
-using TelegramNotify;
+using Eleza;
 using Xunit;
 
-namespace TelegramNotify.Tests;
+namespace Eleza.Tests;
 
 public class TelegramNotifierTests
 {
@@ -13,12 +13,23 @@ public class TelegramNotifierTests
 
         public Task<TelegramBot> GetMeAsync(CancellationToken ct) => Task.FromResult(Bot);
 
-        public Task<int> SendMessageAsync(long chatId, string text, string? parseMode, bool silent, CancellationToken ct)
+        public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(int? offset, int timeoutSeconds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<TelegramUpdate>>([]);
+
+        public Task<int> SendMessageAsync(long chatId, string text, string? parseMode, bool silent,
+            IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null, CancellationToken ct = default)
         {
             if (Failures.Count > 0) throw Failures.Dequeue();
             Sent.Add((chatId, text, parseMode, silent));
             return Task.FromResult(100 + Sent.Count);
         }
+
+        public Task EditMessageAsync(long chatId, int messageId, string text,
+            IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task AnswerCallbackAsync(string callbackId, string? text, bool alert, CancellationToken ct) =>
+            Task.CompletedTask;
 
         public Task DeleteWebhookAsync(CancellationToken ct) => Task.CompletedTask;
     }

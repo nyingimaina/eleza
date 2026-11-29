@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace TelegramNotify;
+namespace Eleza;
 
 /// <summary>
 /// The Telegram Bot API over plain <see cref="HttpClient"/>. No SDK, no background reader, no webhook: the library
@@ -33,7 +33,67 @@ public sealed class TelegramHttpApi : ITelegramApi
         return new TelegramBot(result.GetProperty("id").GetInt64(), username);
     }
 
-    public async Task<int> SendMessageAsync(long chatId, string text, string? parseMode, bool silent, CancellationToken ct)
+    public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(int? offset, int timeoutSeconds, CancellationToken ct)
+    {
+        var payload = new JsonObject
+        {
+            ["timeout"] = Math.Clamp(timeoutSeconds, 0, 25),
+            ["allowed_updates"] = new JsonArray("message", "callback_query"),
+        };
+        if (offset is { } value) payload["offset"] = value;
+
+        using var doc = await CallAsync("getUpdates", payload, ct);
+        var updates = new List<TelegramUpdate>();
+
+        if (!doc.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array)
+            return updates;
+
+        foreach (var item in result.EnumerateArray())
+        {
+            var updateId = item.TryGetProperty("update_id", out var id) ? id.GetInt32() : 0;
+
+            TelegramMessage? message = null;
+            if (item.TryGetProperty("message", out var m))
+            {
+                var chatId = m.TryGetProperty("chat", out var chat) && chat.TryGetProperty("id", out var chatIdValue)
+                    ? chatIdValue.GetInt64()
+                    : 0;
+                var messageId = m.TryGetProperty("message_id", out var messageIdValue) ? messageIdValue.GetInt32() : 0;
+                var fromId = m.TryGetProperty("from", out var from) && from.TryGetProperty("id", out var fromIdValue)
+                    ? fromIdValue.GetInt64()
+                    : 0;
+                var text = m.TryGetProperty("text", out var textValue) ? textValue.GetString() : null;
+                message = new TelegramMessage(chatId, messageId, fromId, text);
+            }
+
+            TelegramCallback? callback = null;
+            if (item.TryGetProperty("callback_query", out var cq) && cq.TryGetProperty("message", out var cm))
+            {
+                var callbackId = cq.TryGetProperty("id", out var cid) ? cid.GetString() ?? string.Empty : string.Empty;
+                var chatId = cm.TryGetProperty("chat", out var cchat) && cchat.TryGetProperty("id", out var cchatId)
+                    ? cchatId.GetInt64()
+                    : 0;
+                var messageId = cm.TryGetProperty("message_id", out var cmid) ? cmid.GetInt32() : 0;
+                var fromId = cq.TryGetProperty("from", out var cfrom) && cfrom.TryGetProperty("id", out var cfromId)
+                    ? cfromId.GetInt64()
+                    : 0;
+                var data = cq.TryGetProperty("data", out var cdata) ? cdata.GetString() : null;
+                callback = new TelegramCallback(callbackId, chatId, messageId, fromId, data);
+            }
+
+            updates.Add(new TelegramUpdate(updateId, message, callback));
+        }
+
+        return updates;
+    }
+
+    public async Task<int> SendMessageAsync(
+        long chatId,
+        string text,
+        string? parseMode,
+        bool silent,
+        IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null,
+        CancellationToken ct = default)
     {
         var payload = new JsonObject
         {
@@ -43,10 +103,51 @@ public sealed class TelegramHttpApi : ITelegramApi
             ["disable_notification"] = silent,
         };
         if (!string.IsNullOrWhiteSpace(parseMode)) payload["parse_mode"] = parseMode.Trim();
+        if (buttons is { Count: > 0 }) payload["reply_markup"] = Keyboard(buttons);
 
         using var doc = await CallAsync("sendMessage", payload, ct);
         return doc.RootElement.GetProperty("result").GetProperty("message_id").GetInt32();
     }
+
+    public async Task EditMessageAsync(
+        long chatId,
+        int messageId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null,
+        CancellationToken ct = default)
+    {
+        var payload = new JsonObject
+        {
+            ["chat_id"] = chatId,
+            ["message_id"] = messageId,
+            ["text"] = text,
+            // An empty keyboard removes the old buttons; omitting it would keep them.
+            ["reply_markup"] = buttons is { Count: > 0 }
+                ? Keyboard(buttons)
+                : new JsonObject { ["inline_keyboard"] = new JsonArray() },
+        };
+
+        using var _ = await CallAsync("editMessageText", payload, ct);
+    }
+
+    public async Task AnswerCallbackAsync(string callbackId, string? text, bool alert, CancellationToken ct)
+    {
+        var payload = new JsonObject { ["callback_query_id"] = callbackId };
+        if (!string.IsNullOrWhiteSpace(text)) payload["text"] = text;
+        if (alert) payload["show_alert"] = true;
+
+        using var _ = await CallAsync("answerCallbackQuery", payload, ct);
+    }
+
+    private static JsonObject Keyboard(IReadOnlyList<IReadOnlyList<TelegramButton>> buttons) => new()
+    {
+        ["inline_keyboard"] = new JsonArray(buttons.Select(row =>
+            (JsonNode)new JsonArray(row.Select(button => (JsonNode)new JsonObject
+            {
+                ["text"] = button.Text,
+                ["callback_data"] = button.CallbackData,
+            }).ToArray())).ToArray()),
+    };
 
     public async Task DeleteWebhookAsync(CancellationToken ct)
     {

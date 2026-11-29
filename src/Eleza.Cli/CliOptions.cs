@@ -1,9 +1,9 @@
-namespace TelegramNotify.Cli;
+namespace Eleza.Cli;
 
 /// <summary>Hand-parsed arguments: no dependency, predictable errors, and flags that are easy to document.</summary>
 public sealed record CliOptions
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
 
     public string Command { get; init; } = string.Empty;
     public string? Text { get; init; }
@@ -15,6 +15,11 @@ public sealed record CliOptions
     public bool Json { get; init; }
     public bool DryRun { get; init; }
     public bool NoSplit { get; init; }
+    public bool NoTest { get; init; }
+    public bool FreeText { get; init; }
+    public List<string> Options { get; init; } = [];
+    public List<string> Buttons { get; init; } = [];
+    public int WaitSeconds { get; init; } = 180;
     public string BaseUrl { get; init; } = "https://api.telegram.org";
     public int MaxAttempts { get; init; } = 4;
     public int TimeoutSeconds { get; init; } = 15;
@@ -32,10 +37,15 @@ public sealed record CliOptions
         var json = false;
         var dryRun = false;
         var noSplit = false;
+        var noTest = false;
+        var freeText = false;
+        var choices = new List<string>();
+        var buttons = new List<string>();
         var help = false;
         var version = false;
         var maxAttempts = 4;
         var timeout = 15;
+        var wait = 180;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -49,6 +59,8 @@ public sealed record CliOptions
                 case "--json": json = true; continue;
                 case "--dry-run": dryRun = true; continue;
                 case "--no-split": noSplit = true; continue;
+                case "--no-test": noTest = true; continue;
+                case "--free-text": freeText = true; continue;
             }
 
             if (!arg.StartsWith("--", StringComparison.Ordinal))
@@ -68,6 +80,8 @@ public sealed record CliOptions
             {
                 case "--text": text = value; break;
                 case "--token": token = value; break;
+                case "--option": choices.Add(value); break;
+                case "--button": buttons.Add(value); break;
                 case "--chat":
                     if (!long.TryParse(value, out var parsedChat)) return Bad("--chat must be a number (for example -1001234567890).");
                     chat = parsedChat;
@@ -93,15 +107,27 @@ public sealed record CliOptions
                         return Bad("--max-attempts must be between 1 and 10.");
                     maxAttempts = parsedAttempts;
                     break;
+                case "--wait":
+                    if (!int.TryParse(value, out var parsedWait) || parsedWait is < 10 or > 600)
+                        return Bad("--wait must be between 10 and 600 seconds.");
+                    wait = parsedWait;
+                    break;
                 default:
                     return Bad($"Unknown option '{name}'.");
             }
         }
 
         if (help || version) return new CliOptions { ShowHelp = help, ShowVersion = version };
-        if (command is not ("send" or "check")) return Bad("Choose a command: send or check.");
+        if (command is not ("send" or "check" or "setup" or "forget" or "config" or "ask" or "serve"))
+            return Bad("Choose a command: send, check, setup, forget, config, ask or serve.");
         if (command == "send" && string.IsNullOrWhiteSpace(text) && !stdin)
             return Bad("send needs --text or --stdin.");
+        if (command == "ask" && string.IsNullOrWhiteSpace(text) && !stdin)
+            return Bad("ask needs --text or --stdin.");
+        if (command == "ask" && choices.Count == 0 && !freeText)
+            return Bad("ask needs at least one --option or --free-text.");
+        if (command == "serve" && buttons.Count == 0)
+            return Bad("serve needs at least one --button \"Label=URL\".");
 
         return new CliOptions
         {
@@ -115,6 +141,11 @@ public sealed record CliOptions
             Json = json,
             DryRun = dryRun,
             NoSplit = noSplit,
+            NoTest = noTest,
+            FreeText = freeText,
+            Options = choices,
+            Buttons = buttons,
+            WaitSeconds = wait,
             BaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? "https://api.telegram.org" : baseUrl,
             MaxAttempts = maxAttempts,
             TimeoutSeconds = timeout,
@@ -130,24 +161,42 @@ public sealed record CliOptions
     private static CliOptions Bad(string message) => new() { Error = message };
 
     public const string Help = """
-        telegram-notify — send a message to a Telegram chat.
+        eleza — send messages, ask questions and show status from Telegram, with a bot you create.
 
         Usage:
-          telegram-notify send  (--text <text> | --stdin) [options]
-          telegram-notify check [options]
+          eleza setup [--token <token>] [--chat <id>] [--no-test] [--wait <seconds>]
+          eleza send  (--text <text> | --stdin) [options]
+          eleza ask   (--text <question> | --stdin) --option <label> [--option <label> ...] [--free-text] [--wait <seconds>]
+          eleza serve --button "Label=URL" [--button ...] [--text "<menu title>"]
+          eleza check [options]
+          eleza config
+          eleza forget
 
         Commands:
+          setup    Create/pair your own bot. With only --token it waits for a message to discover the chat.
+                   With --token and --chat it saves the pair directly.
           send     Send a message. Long text is split into parts Telegram accepts.
+          ask      Send a question with one button per --option, then wait for the answer. --free-text
+                   also accepts a typed message as the answer. Prints the answer as JSON with --json.
+          serve    Run a status menu. Each --button fetches its URL and shows the result; /status re-sends
+                   the menu. One process reads the bot, so do not run two serves on the same bot.
           check    Ask Telegram who the bot is (validates the token, sends nothing).
+          config   Show the saved bot, with the token masked.
+          forget   Remove the saved bot from this computer.
 
         Options:
-          --text <text>          The message. Use --stdin to read it from standard input instead.
-          --stdin                Read the message from standard input (wins over --text).
-          --chat <id>            Chat id. Default: TELEGRAM_CHAT_ID.
-          --token <token>        Bot token. Default: TELEGRAM_BOT_TOKEN.
+          --text <text>          The message or question. Use --stdin to read it from standard input instead.
+          --stdin                Read the message/question from standard input (wins over --text).
+          --chat <id>            Chat id. Default: the saved bot, then TELEGRAM_CHAT_ID.
+          --token <token>        Bot token. Default: the saved bot, then TELEGRAM_BOT_TOKEN.
+          --option <label>       ask: one answer button. Repeat for each option (at least one).
+          --button "Label=URL"   serve: one status button. Repeat for each endpoint.
+          --free-text            ask: accept a typed message as the answer as well.
           --parse-mode <mode>    HTML, MarkdownV2 or Markdown. Default: plain text.
           --silent               Deliver without a notification sound.
           --no-split             Refuse more than 4000 characters instead of splitting.
+          --no-test              setup: do not send a confirmation/test message with --chat.
+          --wait <seconds>       setup/ask: how long to wait (10–600, default 180).
           --json                 Print a machine-readable result on stdout.
           --dry-run              Show what would be sent; never calls Telegram.
           --base-url <url>       Bot API base. Default: https://api.telegram.org
@@ -156,21 +205,34 @@ public sealed record CliOptions
           --help, -h             Show this help.
           --version              Show the version.
 
+        Configuration:
+          A paired bot is saved in a private file:
+            Windows: %APPDATA%\eleza\config.json
+            Linux/macOS: ~/.config/eleza/config.json
+          Precedence: command-line option, then environment, then the saved bot.
+
         Environment:
-          TELEGRAM_BOT_TOKEN     Used when --token is absent.
-          TELEGRAM_CHAT_ID       Used when --chat is absent.
+          TELEGRAM_BOT_TOKEN     Used when neither --token nor a saved bot is present.
+          TELEGRAM_CHAT_ID       Used when neither --chat nor a saved bot is present.
 
         Exit codes:
-          0  sent (or check succeeded)
+          0  sent, paired, answered or check succeeded
           2  bad usage
           3  missing configuration (token or chat id)
-          4  Telegram refused the message
+          4  Telegram refused, or no answer before the timeout
           5  Telegram could not be reached
 
         Examples:
-          telegram-notify send --text "Deploy finished"
-          echo "Build failed" | telegram-notify send --stdin
-          telegram-notify send --text "<b>Done</b>" --parse-mode HTML --json
-          telegram-notify check --json
+          eleza setup
+          eleza setup --token "123:ABC" --chat 123456789 --no-test
+          eleza send --text "Deploy finished"
+          echo "Build failed" | eleza send --stdin
+          eleza ask --text "Deploy now?" --option "Yes" --option "No" --json
+          eleza ask --text "Anything to add?" --free-text --wait 300
+          eleza serve --text "ShipRight status" \
+            --button "Health=http://127.0.0.1:5300/api/health" \
+            --button "Projects=http://127.0.0.1:5300/api/projects"
+          eleza config --json
+          eleza forget
         """;
 }

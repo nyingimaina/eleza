@@ -1,4 +1,4 @@
-namespace TelegramNotify;
+namespace Eleza;
 
 /// <summary>The bot behind the token, as Telegram describes it.</summary>
 public sealed record TelegramBot(long Id, string Username);
@@ -8,6 +8,18 @@ public sealed record TelegramSendResult(long ChatId, IReadOnlyList<int> MessageI
 {
     public int Parts => MessageIds.Count;
 }
+
+/// <summary>One incoming message, used only while pairing or answering.</summary>
+public sealed record TelegramMessage(long ChatId, int MessageId, long FromId, string? Text);
+
+/// <summary>One inline button: the label the person sees and the data Telegram sends back.</summary>
+public sealed record TelegramButton(string Text, string CallbackData);
+
+/// <summary>A press on an inline button.</summary>
+public sealed record TelegramCallback(string Id, long ChatId, int MessageId, long FromId, string? Data);
+
+/// <summary>One update from <c>getUpdates</c>: a message, a button press, or both null.</summary>
+public sealed record TelegramUpdate(int UpdateId, TelegramMessage? Message, TelegramCallback? Callback);
 
 /// <summary>The few kinds of failure a caller can act on, instead of parsing Telegram's strings.</summary>
 public enum TelegramFailure
@@ -56,6 +68,20 @@ public sealed class TelegramException(TelegramFailure kind, string message, Time
 public interface ITelegramApi
 {
     Task<TelegramBot> GetMeAsync(CancellationToken ct);
-    Task<int> SendMessageAsync(long chatId, string text, string? parseMode, bool silent, CancellationToken ct);
+    Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(int? offset, int timeoutSeconds, CancellationToken ct);
+    Task<int> SendMessageAsync(
+        long chatId,
+        string text,
+        string? parseMode,
+        bool silent,
+        IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null,
+        CancellationToken ct = default);
+    Task EditMessageAsync(
+        long chatId,
+        int messageId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons = null,
+        CancellationToken ct = default);
+    Task AnswerCallbackAsync(string callbackId, string? text, bool alert, CancellationToken ct);
     Task DeleteWebhookAsync(CancellationToken ct);
 }

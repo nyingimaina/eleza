@@ -1,7 +1,7 @@
-using TelegramNotify;
+using Eleza;
 using Xunit;
 
-namespace TelegramNotify.Tests;
+namespace Eleza.Tests;
 
 public class MessageSplitterTests
 {

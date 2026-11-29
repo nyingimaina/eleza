@@ -1,208 +1,219 @@
 # Pitfalls
 
-These are the failures that cost the most time. Each one has a cause and a fix.
+The failures that cost the most time. Each has a cause and a fix.
 
 ## Bot and chat
 
-### `ChatNotFound` even though the chat id looks right
+### `ChatNotFound` even though the id looks right
 
-A bot cannot start a conversation. A person must press **Start** in the bot's chat first, or add the bot to the group
-or channel. Until then Telegram answers `400 chat not found`.
+A bot cannot start a conversation. A person must press **Start**, or add the bot to the group/channel. Until then
+Telegram answers `400 chat not found`.
 
-Fix: open the bot in Telegram, press Start, then send again. For a channel, add the bot as an administrator with the
-right to post.
+Fix: open the bot, press Start, then pair/send again. For a channel, make the bot an administrator that can post.
 
 ### A chat id is a number, not a username
 
-`--chat @my_channel` is not supported; the CLI takes a numeric id. Groups and channels are negative (`-100…`).
-A private chat is positive.
+`--chat @my_channel` is not supported. Groups and channels are negative (`-100…`); a private chat is positive.
 
-Fix: send the bot a message and read `getUpdates`, or use a helper such as `@userinfobot`. Do not guess.
+Fix: run `eleza setup` once (it discovers the chat), or read `getUpdates` with the token.
 
 ### The bot is in the group but cannot post
 
-Telegram groups can restrict bots. A bot may need to be an administrator, or the group may forbid bots entirely.
-`403 Forbidden` means the bot is blocked, removed, or lacks the right.
+Groups can restrict bots; a bot may need to be an administrator. `403 Forbidden` means blocked, removed or lacking
+rights.
 
-Fix: check the group's member list and permissions.
-
-### The bot token is for the wrong bot
+### The token belongs to a different bot
 
 A token identifies one bot. A chat that started bot A is not reachable with bot B's token.
 
-Fix: use one bot per application, and keep its token with that application.
+Fix: one bot per application.
 
-## Token handling
+## Own-bot setup and config
 
-### The token ends up in shell history or a process list
+### The setup waits forever
 
-`--token` is convenient but visible to other local users and in history. Prefer `TELEGRAM_BOT_TOKEN`.
+No message reached the bot. Send `/start` to the bot; the default wait is 180 seconds (`--wait`).
 
-Fix: unset the shell variable when done; rotate the token in BotFather if it was exposed.
+### The setup says `409 Conflict`
 
-### The token is printed in a log
+Another program is reading the same bot (a webhook does not cause 409; two pollers do). Stop the other reader, then
+pair again.
 
-The library and CLI never print it, including on errors. Your host might log the environment or the command line.
+### The token is in the shell history
 
-Fix: never log the environment wholesale; redact `TELEGRAM_BOT_TOKEN`. Pass the message on stdin, not as an argument,
-if the message can contain sensitive text.
+`--token` is visible in history and process lists.
 
-### Revoking a token
+Fix: prefer `eleza setup` (saved, private config) or `TELEGRAM_BOT_TOKEN`; clear history and `/revoke` the token.
 
-`/revoke` in BotFather issues a new token and invalidates the old one. Update every host that uses it.
+### The config file is readable by others
+
+Eleza restricts the file to the user, but the folder or backup may not be. The token is stored in plain text.
+
+Fix: protect the home directory and backups; rotate with `/revoke` if exposed.
+
+### Pairing the wrong chat
+
+`setup` takes the first message it sees. If several people message the bot, the wrong chat may be saved.
+
+Fix: stop the bot, start a private chat with it, run setup, and send the message yourself. `eleza config` shows the
+saved chat.
+
+### Forgetting the bot does not revoke the token
+
+`eleza forget` deletes the local file. The token still works in Telegram.
+
+Fix: `/revoke` in BotFather, then pair the new token.
 
 ## The message
 
 ### Telegram rejects a long message
 
-The hard limit is 4096 characters. The CLI splits at 4000 by default. `--no-split` turns the limit into an error.
-
-Fix: allow splitting, or split into complete messages yourself.
+Hard limit 4096; the CLI splits at 4000. `--no-split` makes it an error.
 
 ### Splitting breaks HTML or Markdown
 
-The splitter is text-aware, not markup-aware. It can cut `<b>` or a Markdown escape in half, and Telegram rejects the
-part.
+The splitter is text-aware, not markup-aware. It can cut a tag or an escape; Telegram rejects the part.
 
-Fix: send plain text for long messages, or split formatted messages into complete messages before sending.
+Fix: send plain text for long messages, or split formatted messages into complete messages.
 
 ### MarkdownV2 needs escaping
 
-`MarkdownV2` treats `_ * [ ] ( ) ~ ` > # + - = | { } . !` specially. Unescaped text is rejected.
-
-Fix: prefer `HTML` (escape `&`, `<`, `>`), or plain text. Do not hand-build MarkdownV2 without an escaper.
+`_ * [ ] ( ) ~ ` > # + - = | { } . !` are special. Prefer `HTML` (escape `&`, `<`, `>`) or plain text.
 
 ### The message is empty
 
 Telegram does not accept empty text. The CLI exits `2` before calling Telegram.
 
-Fix: check the input; a command that produced no output should not send.
-
 ### A trailing newline changes the message
 
-`echo` adds a newline; `printf '%s'` does not. The newline is part of the message.
-
-Fix: use `printf '%s' "$(cat file)"` when the newline matters.
+`echo` adds one; `printf '%s'` does not. Use `printf '%s' "$(cat file)"` when it matters.
 
 ### Emoji are split in half
 
-A naive `Substring` can cut a surrogate pair. `MessageSplitter` backs off one character when the cut would split one.
-
-Fix: use the provided splitter, or check `char.IsHighSurrogate`.
+A naive substring can cut a surrogate pair. `MessageSplitter` backs off; use it.
 
 ## Delivery
 
 ### Duplicates after a timeout
 
-A request can reach Telegram and the response can be lost. A retry then sends the message again. Delivery is
-at-least-once.
+A request can reach Telegram and the response can be lost; a retry sends again. Delivery is at-least-once.
 
-Fix: put a stable id in the text (`Build 1234`) and dedupe on the receiving side, or accept duplicates.
+Fix: put a stable id in the text and dedupe on the receiving side, or accept duplicates.
 
 ### Rate limits
 
-Telegram limits bots (about 30 messages per second overall and 20 per minute to one group). A burst gets `429` with
-`retry_after`.
+Telegram limits bots (about 30 messages/second overall, 20/minute to one group). A burst gets `429 retry_after`.
 
-Fix: the notifier retries with that wait; do not add a second aggressive retry loop on top.
+Fix: the notifier retries with that wait; do not add a second aggressive retry loop.
 
 ### Ordering is not guaranteed
 
-Two concurrent sends can arrive in a different order. The notifier does not serialize calls.
-
-Fix: send related messages from one task, or include a sequence number.
+Concurrent sends can arrive out of order. Send related messages from one task, or include a sequence number.
 
 ### Telegram is down
 
-`5xx` is retried a few times, then reported as `Server`. A long outage needs a queue or a scheduler.
-
-Fix: treat `5`/`Server` as retryable later; do not block a deployment on a notification.
+`5xx` is retried, then reported as `Server`. A long outage needs a queue.
 
 ### A dead notifier is silent
 
-If the notifier stops working, nobody is told. A notification system needs a dead-man's switch.
+If Eleza stops, nobody is told.
 
-Fix: send a daily heartbeat and alert when it stops, or monitor the sender's own logs.
+Fix: send a daily heartbeat and alert when it stops, or monitor the sender's logs.
 
 ## Readers and webhooks
 
 ### `409 Conflict` from `getUpdates`
 
-A bot can have only one reader. Two long-pollers (or a webhook plus a poller) conflict.
+A bot can have only one reader. Two `eleza serve` processes, or a serve plus another poller, conflict. A send-only
+`eleza send` never reads, so it does not conflict.
 
-The CLI never reads updates, so it cannot cause this. If you also run a reader elsewhere, keep it to one.
+### A webhook blocks polling
 
-### A webhook blocks `getUpdates`
+A webhook and `getUpdates` cannot both be used. `setup` and `serve` remove the webhook at start; another program can
+set it again.
 
-If a webhook is set, `getUpdates` fails with `409`. A send-only caller is unaffected; it does not read.
+## Questions and status menus
 
-Fix: only delete the webhook if you intend to poll.
+### A button press does nothing
+
+The process that sent the question/menu is gone, or the button belongs to an older message. The press is ignored.
+
+Fix: keep `serve` alive with a supervisor; ask again instead of reusing an old button.
+
+### `ask` times out
+
+No answer arrived within `--wait`. The message stays in the chat; a later press is not connected to the process.
+Increase `--wait` or ask again.
+
+### Free text goes to the wrong question
+
+With several open questions, the first non-command message wins. Keep one free-text question at a time.
+
+### The buttons are stale after a restart
+
+`serve` sends a new menu on start, but old menus remain. Pressing an old one is ignored because its message id does
+not match the current menu. Send `/status` for a fresh one.
+
+### Editing is rate-limited
+
+Do not edit a message in a tight loop; one edit per press is fine. Telegram may reject rapid edits.
+
+### A status button leaks data
+
+The chat is shared. Do not point buttons at endpoints that return secrets, personal data or internal tokens. Use a
+read-only endpoint and redact.
+
+### A status button changes state
+
+Buttons fetch a URL. A GET must not deploy, delete or approve. Use `ask` with a confirmed, audited action for that.
+
+### One bot, one reader
+
+Do not run two `serve` processes for the same bot. A `send` is safe alongside a `serve`; a second reader is not.
 
 ## Host and process
 
 ### The CLI is not on `PATH`
 
-The error is usually "command not found" or a process start failure.
-
-Fix: use an absolute path (`/opt/telegram-notify/telegram-notify`) or add its folder to `PATH`.
+Use an absolute path or add its folder to `PATH`.
 
 ### Windows: `.exe` versus `.dll`
 
-`telegram-notify` published self-contained is `telegram-notify.exe`. The framework-dependent build is
-`telegram-notify.dll` and must run through `dotnet`.
-
-Fix: point the host at the executable, or use `dotnet /path/telegram-notify.dll`.
+A self-contained publish is `eleza.exe`; a framework-dependent build is `eleza.dll` and must run through `dotnet`.
 
 ### The child process hangs
 
-If the host opens stdin and never closes it, the CLI waits for the rest of the message.
-
-Fix: write the text, then close stdin. Read stdout and stderr concurrently; a full pipe can deadlock a process that is
-waited on first.
+Close stdin after writing; read stdout and stderr concurrently; set a timeout and kill the process tree.
 
 ### The host parses stderr as JSON
 
-JSON goes to stdout. stderr is for people and contains the same error in words.
-
-Fix: parse stdout, show stderr separately.
-
-### Timeouts and zombies
-
-A host that kills the CLI must kill the process tree and reap it, or the child lingers.
-
-Fix: use a timeout, `Kill(entireProcessTree: true)`, and `WaitForExit`.
+JSON goes to stdout; stderr is for people.
 
 ## Security and privacy
 
 ### Bot messages are not end-to-end encrypted
 
-Telegram stores bot messages on its servers. Do not send credentials, private keys, source code or personal data.
-
-### The message is logged by the host
-
-The CLI does not log the message, but the host might. Treat notification text as sensitive.
+Do not send credentials, private keys, source code or personal data.
 
 ### Shared machines
 
-Another local user can read a command line (`ps`) and sometimes the environment. Prefer a service account and a
-protected environment file.
+Another local user can read a command line and sometimes the environment. Prefer a service account and a protected
+env file.
 
 ## Operations
 
 ### Cron sends duplicates
 
-A failing cron job that retries can send the same alert repeatedly. Add a state file or dedupe key.
+A failing job that retries can repeat an alert. Add a state file or dedupe key.
 
 ### A retry storm
 
-Many hosts retrying at once amplify an outage. Add jitter to your own retries; the library's backoff is per message.
+Many hosts retrying at once amplify an outage. Add jitter to your own retries.
 
-### One bot for many unrelated apps
+### One bot for unrelated apps
 
-Rotating or revoking affects all of them, and a noisy app drowns the others. Use one bot per application.
+A noisy app drowns the others and rotation affects all. Use one bot per application.
 
-### The chat is archived or muted
+### A muted or archived chat
 
 Delivery succeeds and nobody reads it. A notification is not an acknowledgement.
-
-Fix: use a channel or group people actually watch, and test with `check` and a real message after setup.

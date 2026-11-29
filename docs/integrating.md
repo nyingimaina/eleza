@@ -2,7 +2,7 @@
 
 The CLI is the stable surface. The contract is small:
 
-1. Spawn `telegram-notify send --json --stdin`.
+1. Spawn `eleza send --json --stdin`.
 2. Write the message to stdin, then close stdin.
 3. Read stdout as one JSON object; read stderr for people.
 4. Check the exit code.
@@ -17,7 +17,7 @@ The CLI is the stable surface. The contract is small:
 | exit `0` | sent |
 | exit `2` | bad usage (a bug in the caller) |
 | exit `3` | missing token or chat id (configuration) |
-| exit `4` | Telegram refused (fix token/chat/rights/message) |
+| exit `4` | Telegram refused, or no answer before the timeout |
 | exit `5` | Telegram unreachable (retry later) |
 
 Success:
@@ -31,6 +31,37 @@ Failure:
 ```json
 {"ok":false,"error":{"kind":"Network","message":"Could not reach Telegram. Check the network connection and try again."}}
 ```
+
+## Before sending
+
+Run `eleza setup` once on the machine, or set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. After that, the CLI uses
+the saved bot and no token is passed.
+
+## Asking a question
+
+```bash
+eleza ask --json --text "Deploy now?" --option "Yes" --option "No"
+```
+
+It blocks until a button is pressed (or a typed message with `--free-text`), or until `--wait` expires (exit `4`).
+Parse:
+
+```json
+{"ok":true,"answer":{"kind":"option","index":0,"label":"Yes"}}
+{"ok":true,"answer":{"kind":"text","text":"after lunch"}}
+```
+
+A question is one process and one reader. Do not run a `serve` and an `ask` against the same bot at the same time;
+they would compete for updates.
+
+## Serving a status menu
+
+```bash
+eleza serve --button "Health=http://127.0.0.1:5300/api/health" --button "Projects=http://127.0.0.1:5300/api/projects"
+```
+
+It is long-running and is the only reader for that bot. Supervise it (systemd `Restart=on-failure`). Buttons fetch a
+GET URL and show the result; keep them read-only and free of secrets.
 
 ## Process rules
 
@@ -51,7 +82,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn send(text: &str) -> Result<Value, Box<dyn std::error::Error>> {
-    let bin = std::env::var("TELEGRAM_NOTIFY_BIN").unwrap_or_else(|_| "telegram-notify".into());
+    let bin = std::env::var("ELEZA_BIN").unwrap_or_else(|_| "eleza".into());
     let mut child = Command::new(bin)
         .args(["send", "--json", "--stdin"])
         .stdin(Stdio::piped())
@@ -65,7 +96,7 @@ fn send(text: &str) -> Result<Value, Box<dyn std::error::Error>> {
 
     if !output.status.success() {
         return Err(format!(
-            "telegram-notify failed ({}): {} / {}",
+            "eleza failed ({}): {} / {}",
             output.status,
             result,
             String::from_utf8_lossy(&output.stderr)
@@ -84,7 +115,7 @@ import json, os, subprocess
 
 def send(text: str) -> dict:
     proc = subprocess.run(
-        ["telegram-notify", "send", "--json", "--stdin"],
+        ["eleza", "send", "--json", "--stdin"],
         input=text.encode("utf-8"),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -92,20 +123,20 @@ def send(text: str) -> dict:
     )
     result = json.loads(proc.stdout or b"{}")
     if proc.returncode != 0:
-        raise RuntimeError(f"telegram-notify failed ({proc.returncode}): {result} / {proc.stderr.decode()}")
+        raise RuntimeError(f"eleza failed ({proc.returncode}): {result} / {proc.stderr.decode()}")
     return result
 ```
 
 ## Go
 
 ```go
-cmd := exec.Command("telegram-notify", "send", "--json", "--stdin")
+cmd := exec.Command("eleza", "send", "--json", "--stdin")
 cmd.Stdin = strings.NewReader(text)
 var out, errBuf bytes.Buffer
 cmd.Stdout = &out
 cmd.Stderr = &errBuf
 if err := cmd.Run(); err != nil {
-    return fmt.Errorf("telegram-notify: %w: %s", err, errBuf.String())
+    return fmt.Errorf("eleza: %w: %s", err, errBuf.String())
 }
 var result map[string]any
 if err := json.Unmarshal(out.Bytes(), &result); err != nil { return err }
@@ -118,14 +149,14 @@ const { spawn } = require("node:child_process");
 
 function send(text) {
   return new Promise((resolve, reject) => {
-    const child = spawn("telegram-notify", ["send", "--json", "--stdin"]);
+    const child = spawn("eleza", ["send", "--json", "--stdin"]);
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
     child.on("error", reject);
     child.on("close", (code) => {
       const result = JSON.parse(out || "{}");
-      if (code !== 0) reject(new Error(`telegram-notify failed (${code}): ${JSON.stringify(result)} ${err}`));
+      if (code !== 0) reject(new Error(`eleza failed (${code}): ${JSON.stringify(result)} ${err}`));
       else resolve(result);
     });
     child.stdin.end(text);
@@ -146,6 +177,6 @@ Telegram's wait, so a burst delays rather than fails. Do not add an aggressive r
 
 ## Testing your integration
 
-- Run `telegram-notify check --json` first; it validates the token without sending.
-- Run `telegram-notify send --dry-run --json` to check the arguments and the split count.
+- Run `eleza check --json` first; it validates the token without sending.
+- Run `eleza send --dry-run --json` to check the arguments and the split count.
 - In unit tests, replace the process with a fake that returns a fixed JSON object. Do not call Telegram.
