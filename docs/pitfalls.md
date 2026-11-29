@@ -171,6 +171,15 @@ Buttons fetch a URL. A GET must not deploy, delete or approve. Use `ask` with a 
 
 Do not run two `serve` processes for the same bot. A `send` is safe alongside a `serve`; a second reader is not.
 
+### The bot is also a personal bridge
+
+If the same token is used by a personal notification bridge that long-polls for replies (a chat bridge, a desktop
+notifier, another bot framework), that bridge is a reader too. `ask` and `serve` then get
+`409 Conflict: terminated by other getUpdates request`, and questions never receive an answer.
+
+Fix: use a separate bot for interactive commands, or stop the bridge while a question is open. A send-only bridge
+does not conflict.
+
 ## Host and process
 
 ### The CLI is not on `PATH`

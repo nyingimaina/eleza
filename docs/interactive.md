@@ -43,6 +43,9 @@ later, and a later `ask` would see that press as stale and ignore it. Do not reu
 Good for a deliberate, human decision: deploy now or later, retry a failed build, approve a security fix. Bad for
 high-volume questions; each one ties up a process and a reader.
 
+If another program long-polls the same bot (a personal chat bridge, another bot framework), it is a competing reader:
+`ask` fails with `409 Conflict` and no answer arrives. Use a separate bot for interactive questions.
+
 ## `serve`
 
 ```bash

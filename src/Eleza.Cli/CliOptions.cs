@@ -3,7 +3,7 @@ namespace Eleza.Cli;
 /// <summary>Hand-parsed arguments: no dependency, predictable errors, and flags that are easy to document.</summary>
 public sealed record CliOptions
 {
-    public const string Version = "0.2.0";
+    public const string Version = "0.2.1";
 
     public string Command { get; init; } = string.Empty;
     public string? Text { get; init; }

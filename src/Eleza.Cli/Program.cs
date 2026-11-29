@@ -172,6 +172,12 @@ catch (TelegramException ex)
 {
     return Fail(options.Json, ex.Kind.ToString(), ex.Message, ex.Kind == TelegramFailure.Network ? 5 : 4, ex.RetryAfter);
 }
+catch (OperationCanceledException)
+{
+    // Ctrl+C is how serve is stopped; it is not a failure.
+    if (!options.Json) Console.Out.WriteLine("Stopped.");
+    return 0;
+}
 catch (Exception ex)
 {
     return Fail(options.Json, "Other", ex.Message, 4);
@@ -295,7 +301,11 @@ async Task<int> ServeAsync(string token, long chatId, CliOptions options)
             await Task.Delay(1000, cts.Token);
         }
         catch (OperationCanceledException) { break; }
-        catch (TelegramException ex) when (ex.IsTransient) { await Task.Delay(2000, cts.Token); }
+        catch (TelegramException ex) when (ex.IsTransient)
+        {
+            try { await Task.Delay(2000, cts.Token); }
+            catch (OperationCanceledException) { break; }
+        }
     }
 
     return 0;

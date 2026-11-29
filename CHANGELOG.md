@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-11-29
+
+### Fixed
+
+- `serve` stops cleanly on Ctrl+C instead of reporting `A task was canceled.`
+- Documents the `409 Conflict` caused by another reader of the same bot (for example a personal chat bridge).
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
