@@ -1,5 +1,13 @@
 # CLI reference
 
+Install a self-contained build from the [releases page](https://github.com/nyingimaina/eleza/releases)
+(`eleza-linux-x64`, `eleza-win-x64.exe`) or publish your own:
+
+```bash
+dotnet publish src/Eleza.Cli -c Release -r linux-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish/linux-x64
+```
+
 ```text
 eleza setup [--token <token>] [--chat <id>] [--no-test] [--wait <seconds>]
 eleza send  (--text <text> | --stdin) [options]

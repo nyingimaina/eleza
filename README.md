@@ -35,6 +35,18 @@ questions and the status endpoints.
 | Validate a token without sending | `eleza check` |
 | Use from Rust/Python/Go/shell | the CLI and its JSON/exit codes |
 
+## Download
+
+Self-contained single-file builds (no .NET needed) are on the
+[releases page](https://github.com/nyingimaina/eleza/releases):
+
+| Platform | Asset |
+|---|---|
+| Linux x64 | `eleza-linux-x64` |
+| Windows x64 | `eleza-win-x64.exe` |
+
+Verify with `SHA256SUMS`, then `chmod +x eleza-linux-x64` and put it on `PATH` as `eleza`.
+
 ## Build and test
 
 ```bash
