@@ -8,7 +8,8 @@
     <Authors>Jattac</Authors>
     <Company>Jattac</Company>
     <Product>eleza</Product>
-    <Description>A small, dependency-free Telegram notification library and CLI.</Description>
+    <Description>Telegram messages, questions and status menus: a small, dependency-free library and CLI with your own bot.</Description>
+    <RepositoryUrl>https://github.com/nyingimaina/eleza</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 </Project>
